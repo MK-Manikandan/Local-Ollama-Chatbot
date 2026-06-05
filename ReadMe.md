@@ -37,6 +37,7 @@ The chatbot uses a `chat_context.json` file to save conversations between sessio
 
 - Automatically detects saved chat history on startup
 - Lets you choose whether to resume the previous session
+- Allows you to continue the same chat with a different model by saving the chat context and loading it again after selecting another model
 - Asks whether to save the session before exiting
 - Saves data in standard JSON format compatible with the Ollama API
 
