@@ -4,6 +4,7 @@ import subprocess
 import os
 from time import sleep
 import json
+import sys
 
 
 CONTEXT_FILE = "chat_context.json"
@@ -88,91 +89,83 @@ def start_chat_session(model_used, initial_messages=None):
     print('\nNB: Enter \"bye\" to exit chat\n'
           '    Enter \"chat_context\" to see the full chat context upto that point\n'
           '    Enter \"stats\" to see session statistics\n'
-          '_________________________________________________________________________\n'
-          'Loading the model...')
+          '_________________________________________________________________________\n')
 
     session_stats = {"prompt_tokens": 0, "response_tokens": 0, "total_gen_time": 0.0, "total_duration": 0.0}
-    if initial_messages:
-        messages = initial_messages
-        if messages:
-            last_msg = messages[-1]
-            print(f"\n" + "="*20 + " RESUMING SESSION " + "="*20)
-            print('Last Message:')
-            print(f"[{last_msg['role'].upper()}]: {last_msg['content']}")
-    else:
-        messages = [
-            {
-                "role": "system",
-                "content": (
-                    "You are a chat bot. Replies should make sense as natural language. "
-                    "Reason yourself to make sure it is in natural language, short and "
-                    "concise and should behave snarky"
-                )
-            },
-            {
-                "role": "user",
-                "content": "Hi assistant."
-            }
-        ]
+    messages = initial_messages or []
+    if messages:
+        last_msg = messages[-1]
+        print(f"\n" + "="*20 + " RESUMING SESSION " + "="*20)
+        print('Last Message:')
+        print(f"[{last_msg['role'].upper()}]: {last_msg['content']}")
 
     while True:
         try:
-            # Only trigger a model response if the last message was from the user
-            if messages[-1]["role"] == "user":
-                print(f'\n{model_used.upper()}: ', end="", flush=True)
-                
-                full_content = ""
-                stats = {}
-                for chunk in ollama.chat(model_used, messages, stream=True):
-                    if "message" in chunk:
-                        token = chunk["message"]["content"]
-                        print(token, end="", flush=True)
-                        full_content += token
-                    if chunk.get("done"):
-                        stats = chunk
-                
-                print()
-                p_tokens, r_tokens = stats.get("prompt_eval_count", 0), stats.get("eval_count", 0)
-                gen_t, tot_t = stats.get("eval_duration", 0) / 1e9, stats.get("total_duration", 0) / 1e9
-                print(f"\033[2m>> Tokens: In {p_tokens} / Out {r_tokens} | Time: Gen {gen_t:.2f}s / Total {tot_t:.2f}s\033[0m")
-                
-                session_stats["prompt_tokens"] += p_tokens
-                session_stats["response_tokens"] += r_tokens
-                session_stats["total_gen_time"] += gen_t
-                session_stats["total_duration"] += tot_t
-
-                messages.append({"role": "assistant", "content": full_content})
-            
-            while True:
-                inp = input('\nUSER: ')
-                if inp.lower() == "bye":
-                    messages.append({"role": "user", "content": inp})
-                    return messages
-
-                if inp.lower() == "chat_context":
-                    print("\n\n\n" + "="*15 + " CURRENT CHAT CONTEXT " + "="*15)
-                    # Skip the initial system prompt and the first user prompt
-                    for msg in messages[2:]:
-                        print(f"[{msg['role'].upper()}]: {msg['content']}\n")
-                    print("="*52 + "\n\n\n")
-                    continue
-
-                if inp.lower() == "stats":
-                    print("\n" + "="*15 + " SESSION STATISTICS " + "="*15)
-                    print(f"Model: {model_used.upper()}")
-                    print(f"Total Prompt Tokens:   {session_stats['prompt_tokens']}")
-                    print(f"Total Response Tokens: {session_stats['response_tokens']}")
-                    print(f"Total Tokens:          {session_stats['prompt_tokens'] + session_stats['response_tokens']}")
-                    print(f"Total Gen Time:        {session_stats['total_gen_time']:.2f}s")
-                    print(f"Total Duration:        {session_stats['total_duration']:.2f}s")
-                    if session_stats['total_gen_time'] > 0:
-                        speed = session_stats['response_tokens'] / session_stats['total_gen_time']
-                        print(f"Average Speed:         {speed:.2f} tokens/s")
-                    print("="*50 + "\n")
-                    continue
-
+            inp = input('\nUSER: ')
+            if inp.lower() == "bye":
                 messages.append({"role": "user", "content": inp})
-                break
+                return messages
+
+            if inp.lower() == "chat_context":
+                print("\n\n\n" + "="*15 + " CURRENT CHAT CONTEXT " + "="*15)
+                for msg in messages:
+                    if msg["role"] != "system":
+                        print(f"[{msg['role'].upper()}]: {msg['content']}\n")
+                print("="*52 + "\n\n\n")
+                continue
+
+            if inp.lower() == "stats":
+                print("\n" + "="*15 + " SESSION STATISTICS " + "="*15)
+                print(f"Model: {model_used.upper()}")
+                print(f"Total Prompt Tokens:   {session_stats['prompt_tokens']}")
+                print(f"Total Response Tokens: {session_stats['response_tokens']}")
+                print(f"Total Tokens:          {session_stats['prompt_tokens'] + session_stats['response_tokens']}")
+                print(f"Total Gen Time:        {session_stats['total_gen_time']:.2f}s")
+                print(f"Total Duration:        {session_stats['total_duration']:.2f}s")
+                if session_stats['total_gen_time'] > 0:
+                    speed = session_stats['response_tokens'] / session_stats['total_gen_time']
+                    print(f"Average Speed:         {speed:.2f} tokens/s")
+                print("="*50 + "\n")
+                continue
+
+            # Only add the system prompt and user message before calling the model
+            if not messages:
+                messages.append({
+                    "role": "system",
+                    "content": (
+                        "You are a chat bot. Replies should make sense as natural language. "
+                        "Reason yourself to make sure it is in natural language, short and "
+                        "concise and should behave snarky"
+                    )
+                })
+            messages.append({"role": "user", "content": inp})
+
+            # print(f'------------------TEST------------------------\n'
+            #       f'messages = {messages}')
+
+            print(f'\n{model_used.upper()}: ', end="", flush=True)
+            full_content = ""
+            stats = {}
+
+            for chunk in ollama.chat(model_used, messages, stream=True):
+                if "message" in chunk:
+                    token = chunk["message"]["content"]
+                    print(token, end="", flush=True)
+                    full_content += token
+                if chunk.get("done"):
+                    stats = chunk
+            
+            print()
+            p_tokens, r_tokens = stats.get("prompt_eval_count", 0), stats.get("eval_count", 0)
+            gen_t, tot_t = stats.get("eval_duration", 0) / 1e9, stats.get("total_duration", 0) / 1e9
+            print(f"\033[2m>> Tokens: In {p_tokens} / Out {r_tokens} | Time: Gen {gen_t:.2f}s / Total {tot_t:.2f}s\033[0m")
+            
+            session_stats["prompt_tokens"] += p_tokens
+            session_stats["response_tokens"] += r_tokens
+            session_stats["total_gen_time"] += gen_t
+            session_stats["total_duration"] += tot_t
+            messages.append({"role": "assistant", "content": full_content})
+
         except KeyboardInterrupt:
             print("\nExiting chat...")
             return messages
