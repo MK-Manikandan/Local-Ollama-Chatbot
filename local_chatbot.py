@@ -4,7 +4,6 @@ import subprocess
 import os
 from time import sleep
 import json
-import sys
 
 
 CONTEXT_FILE = "chat_context.json"
@@ -85,10 +84,11 @@ def save_chat_context(messages):
 
 def start_chat_session(model_used, initial_messages=None):
     """Handles the chat interaction loop."""
-    print(f'_______________{model_used.upper()}_______________')
+    print(f'__________________________{model_used.upper()}__________________________')
     print('\nNB: Enter \"bye\" to exit chat\n'
           '    Enter \"chat_context\" to see the full chat context upto that point\n'
           '    Enter \"stats\" to see session statistics\n'
+          '    First reply takes loading time for the model\n'
           '_________________________________________________________________________\n')
 
     session_stats = {"prompt_tokens": 0, "response_tokens": 0, "total_gen_time": 0.0, "total_duration": 0.0}
